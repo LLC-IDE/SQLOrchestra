@@ -3597,6 +3597,22 @@ def main():
 
  # --- SQLO v4 (п.6): --check-tools — проверка/установка комплекта и выход;
  #     на обычном старте — тихий чек без установки (не тормозим запуск) ---
+ def _syringe_worker(stop_evt, period=0.35):
+     """Печать кадров шприца (п.7) в отдельном потоке до stop_evt."""
+     try:
+         from sqlo.brand import syringe_frames
+         frames = syringe_frames()
+         i = 0
+         while not stop_evt.is_set():
+             sys.stdout.write("\r\033[K" + frames[i % len(frames)].strip()[:78])
+             sys.stdout.flush()
+             i += 1
+             stop_evt.wait(period)
+         sys.stdout.write("\r\033[K")
+         sys.stdout.flush()
+     except Exception:
+         pass
+
  if getattr(args, "check_tools", False):
      try:
          from sqlo.core import compat as _compat
@@ -3605,7 +3621,16 @@ def main():
      except Exception as e:
          log(f"[-] tools-слой недоступен: {e}")
          sys.exit(2)
+     # п.7: анимация шприца поверх процесса проверки/установки
+     import threading as _thr
+     _stop = _thr.Event()
+     _anim_th = _thr.Thread(target=_syringe_worker, args=(_stop,), daemon=True)
+     if sys.stdout.isatty():
+         _anim_th.start()
      final = check_and_install(interactive=True, status_cb=log)
+     _stop.set()
+     if _anim_th.is_alive():
+         _anim_th.join(timeout=1.0)
      log("=== Комплект инструментов ===")
      for st in final:
          mark = "+" if st["present"] else ("-" if st["core"] else "o")
@@ -3616,13 +3641,28 @@ def main():
      try:
          from sqlo.core import compat as _compat
          _compat.ensure_path()
-         from sqlo.tools.deps import check_all, CORE_TOOLS
-         _ts = {s["name"]: s["present"]
-                for s in check_all(CORE_TOOLS)}
-         absent = [n for n, ok in _ts.items() if not ok]
-         if absent:
-             log("[i] Нет в PATH: " + ", ".join(absent) +
-                 " — часть фаз будет ограничена (`sqlo --check-tools` для установки)")
+         from sqlo.tools.deps import (check_all, CORE_TOOLS,
+                                      is_first_run, check_and_install)
+         if is_first_run():
+             # п.6/п.7: первый запуск — полный цикл проверки с установкой
+             # недостающего основного комплекта + анимация шприца поверх.
+             log("[SQLO] Первый запуск — проверка и установка инструментов.")
+             _stop = _thr.Event()
+             _anim_th = _thr.Thread(target=_syringe_worker, args=(_stop,),
+                                    daemon=True)
+             if sys.stdout.isatty():
+                 _anim_th.start()
+             check_and_install(interactive=False, status_cb=log)
+             _stop.set()
+             if _anim_th.is_alive():
+                 _anim_th.join(timeout=1.0)
+         else:
+             _ts = {s["name"]: s["present"]
+                    for s in check_all(CORE_TOOLS)}
+             absent = [n for n, ok in _ts.items() if not ok]
+             if absent:
+                 log("[i] Нет в PATH: " + ", ".join(absent) +
+                     " — часть фаз будет ограничена (`sqlo --check-tools` для установки)")
      except Exception:
          pass
 
@@ -3683,7 +3723,7 @@ def main():
  # sqlo.core.auto.run_auto() поверх штатных функций оркестратора.
  if getattr(args, "auto", False):
      if not args.url:
-         ap.error("--auto требует цель: sqlo <URL|IP|IP:port> --auto")
+         ap.error("\u0426\u0435\u043b\u044c \u043f\u0435\u0440\u0435\u0434 \u0444\u043b\u0430\u0433\u043e\u043c: sqlo 192.168.0.107 --auto")
      from sqlo.core.auto import run_auto as _run_auto
      _rc = _run_auto(args.url, args, log=log)
      LOGGER.close()

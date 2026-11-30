@@ -124,3 +124,32 @@ class RuleSet:
         else:
             cmd.append("--single")
         return cmd
+
+
+# ---------------------------------------------------------------------------
+# Модульные функции (API пакета sqlo.crack): тонкая обёртка над RuleSet —
+# профиль по умолчанию + явные аргументы. Совместимость с __init__.py.
+# ---------------------------------------------------------------------------
+
+def build_hashcat_cmd(hashfile: str, mode: str = "0",
+                      wordlist: str = "", outfile: str = "",
+                      profile: Optional[RuleSet] = None) -> List[str]:
+    """Hashcat argv: словарь+инкремент либо чистая маска (бэкенд-агностично)."""
+    rs = profile or RuleSet(wordlist=wordlist)
+    if wordlist:
+        rs.wordlist = wordlist
+    if rs.wordlist and os.path.isfile(rs.wordlist):
+        cmd = rs.build_hashcat_cmd(mode, outfile=outfile)
+        cmd.insert(1, hashfile)
+        return cmd
+    return rs.hashcat_bruteforce(hashfile, mode, outfile=outfile)
+
+
+def build_john_cmd(hashfile: str, fmt: str = "raw-md5",
+                   wordlist: str = "", rulepath: str = "",
+                   profile: Optional[RuleSet] = None) -> List[str]:
+    """John argv: --format + словарь/правила (или --single без словаря)."""
+    rs = profile or RuleSet(wordlist=wordlist)
+    return rs.build_john_cmd(fmt, hashfile,
+                             wordlist=wordlist or None,
+                             rulepath=rulepath or None)

@@ -12,4 +12,11 @@ cat > /usr/bin/sqlo <<'EOF'
 exec python3 /opt/sqlo/bin/sqlo_cli.py "$@"
 EOF
 chmod +x /usr/bin/sqlo
+# desktop-меню + man-страница (если переехали в /opt — обновляем пути staging)
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database /usr/share/applications || true
+fi
+if command -v mandb >/dev/null 2>&1; then
+    mandb -q >/dev/null 2>&1 || true
+fi
 exit 0

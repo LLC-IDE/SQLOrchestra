@@ -334,5 +334,47 @@ def run_auto(target: str, args, log: Callable[[str], None] = print) -> int:
     except Exception as e:
         log(f"[AUTO][CVE] разбор отчёта пропущен: {e}")
 
+    # --- фаза 6 (п.15): «рассолка» дампа — CrackOrchestrator ---------------
+    # Берём то, что легально скачал стенд (sqli_report*.json / exploit_data),
+    # находим хэш-подобные колонки, снимаем unsalted lookup'ом, остальное —
+    # hashcat/john (если поставлены в фазе 0) либо готовые команды.
+    try:
+        from sqlo.crack.orchestrator import CrackOrchestrator
+        co = CrackOrchestrator(workdir="crack_work", run_tools=True)
+        payload: Dict = {}
+        import glob as _glob2
+        rep_paths = ([os.path.join(os.getcwd(), "sqli_report.json")]
+                     + sorted(_glob2.glob("sqli_report_target_*.json")))
+        for rp in rep_paths:
+            if not os.path.isfile(rp):
+                continue
+            try:
+                with open(rp, encoding="utf-8") as fp:
+                    data = json.load(fp)
+            except Exception:
+                continue
+            rows = data if isinstance(data, list) else [data]
+            for r in rows:
+                ed = r.get("exploit_data") or {}
+                if isinstance(ed, dict) and ed:
+                    payload.update(ed)
+                elif r.get("dumped_tables"):     # плоский формат одного отчёта
+                    payload.setdefault("mysql", []).append(
+                        {"tables": r["dumped_tables"]})
+        if payload:
+            summ = co.execute(payload)
+            log(f"[AUTO][CRACK] хэшей: {summ['total_hashes']}, "
+                f"распознано: {summ['identified']}, "
+                f"вскрыто: {summ['cracked_total']} "
+                f"(lookup {summ['cracked_lookup']} / "
+                f"tools {summ['cracked_tools']})")
+            if summ["pending_commands"]:
+                log(f"[AUTO][CRACK] {len(summ['pending_commands'])} команд "
+                    f"hashcat/john готовы -> {summ['summary_path']}")
+        else:
+            log("[AUTO][CRACK] дампа с хэш-колонками не найдено — фаза пропущена.")
+    except Exception as e:
+        log(f"[AUTO][CRACK] цикл рассолки пропущен: {e}")
+
     log(f"[AUTO] Готово за {time.time() - t0:.0f}s. Отчёт: sqli_report.html")
     return rc

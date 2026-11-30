@@ -203,7 +203,10 @@ class CrackOrchestrator:
         self.identify_all()
         lk = self.unhash_pass()
         self.build_commands()
-        tc = self.run_tools() if _tool("hashcat") or _tool("john") else 0
+        # атрибут run_tools (bool, см. __init__) затенял одноимённый метод —
+        # берём функцию из класса напрямую; внутри она сама уважает флаг.
+        _run = CrackOrchestrator.run_tools
+        tc = (_run(self) if _tool("hashcat") or _tool("john") else 0)
         summary = {
             "total_hashes": len(self.jobs),
             "identified": sum(1 for j in self.jobs if j.algo),

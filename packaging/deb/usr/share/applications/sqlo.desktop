@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=SQLOrchestra (SQLO)
+Comment=SQLi orchestration suite (CLI/GUI launcher)
+Exec=/usr/bin/sqlo --gui
+Icon=sqlo
+Terminal=false
+Categories=Development;Security;
+Keywords=sqlo;sqli;orchestra;security;

@@ -1,0 +1,53 @@
+.TH SQLO 1 "2026" "SQLOrchestra 3.0" "User Commands"
+.SH NAME
+sqlo \- SQLOrchestra: SQL-injection orchestration suite (CLI/GUI)
+.SH SYNOPSIS
+.B sqlo
+.RI [ options ]\ [ target ...]
+.SH DESCRIPTION
+.B sqlo
+is the installed entry point of SQLOrchestra (short: SQLO). It orchestrates
+external tools (sqlmap, nmap, hashcat, john) and a built-in SQL engine
+(union/error/blind injection, direct DB dump) for authorized lab testing.
+.PP
+On first run it checks the core tool set and installs missing pieces,
+showing the animated syringe logo. After that a CLI/GUI choice is offered.
+.SH OPTIONS
+.TP
+.BI "target"
+URL, host or host:port (e.g. 192.168.0.107:3306).
+.TP
+.B --auto
+Full automatic pipeline: recon ports/params -> detect -> CVE matching ->
+tamper/payload selection (AI keys from config if present, otherwise local +
+public GitHub sets) -> exploit -> hash extraction and cracking.
+.TP
+.B --own
+Use the built-in SQL engine instead of external sqlmap.
+.TP
+.B --dump
+Dump tables after successful detection.
+.TP
+.B --gui
+Start the Tkinter GUI (checkbox for --auto included).
+.TP
+.B --check-tools
+Show availability of the core tool set and exit.
+.TP
+.B --version
+Print version and exit.
+.SH FILES
+/opt/sqlo — installed tree; ~/.sqlo — state (tool cache, last auto kit);
+crack_work/ — hash lists and generated hashcat/john commands;
+sqli_report.html / sqli_report.json — reports.
+.SH EXAMPLES
+.TP
+sqlo 192.168.0.107 --auto
+One-shot automatic run against a lab host.
+.TP
+sqlo http://lab.local/index.php?id=1 --exploit --html
+Manual orchestrated run with report.
+.SH EXIT STATUS
+0 on findings/success, non-zero otherwise.
+.SH AUTHOR
+SQLOrchestra team.
