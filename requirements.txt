@@ -1,9 +1,11 @@
 # SQLOrchestra — Python dependencies (pip install -r requirements.txt)
 curl_cffi>=0.7          # TLS-fingerprint impersonation (Cloudflare bypass)
 requests>=2.31          # fallback HTTP backend
-sqlmap                  # primary injection engine (also pip-installed CLI)
-ghauri                  # fork of sqlmap, extra tamper/detection
 redis                   # distributed worker bus (origin_hunter / batch mode)
 pybind11                # C++ core bindings (scripts/sqli_core.cpp)
 dnspython               # OOB DNS channel (tools/oob_dns_server.py)
 customtkinter           # GUI toolkit (sqlo/ui/app.py)
+
+# NOTE: sqlmap / ghauri are external CLI tools, not pip packages on PyPI.
+# They are installed by the first-run dependency manager (sqlo/tools/deps.py):
+#   sqlo --check-tools --install   (apt/pip/git per tool)
