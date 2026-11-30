@@ -18,25 +18,12 @@ jobs:
           python-version: "3.12"
       - name: Install pybind11
         run: pip install pybind11
-      - name: Build sqli_core
+      - name: Build sqli_core + smoke
         working-directory: scripts
+        # build_sqli_core.py компилирует .so и сам прогоняет smoke-тесты
+        # (mutate/diff_score с ассертами). Отдельный шаг не нужен — раньше
+        # импорт падал из-за cwd, теперь скрипт делает os.chdir сам.
         run: python build_sqli_core.py
-      - name: Smoke tests
-        working-directory: scripts
-        run: |
-          python - <<'PY'
-          import sys; sys.path.insert(0, ".")
-          import sqli_core
-          m1 = sqli_core.mutate("' AND 1=1-- -", 6)
-          assert len(m1) >= 8, f"too few mutations: {len(m1)}"
-          assert len(set(m1)) == len(m1), "duplicate mutations"
-          same = sqli_core.diff_score("<html><body>User: admin</body></html>",
-                                      "<html><body>User: admin</body></html>")
-          diff = sqli_core.diff_score("<html><body>User: admin</body></html>",
-                                      "<html><body>Error: syntax near 'x'</body></html>")
-          assert same > 0.95 and diff < 0.82, (same, diff)
-          print(f"[OK] cpp core: mut={len(m1)} same={same:.2f} diff={diff:.2f}")
-          PY
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
