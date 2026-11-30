@@ -1,3 +1,9 @@
+*.bak
 __pycache__/
 *.pyc
-*.bundle
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+reports/
+logs/*.log
