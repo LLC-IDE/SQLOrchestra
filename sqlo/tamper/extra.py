@@ -196,9 +196,49 @@ def generate_tamper_from_sample(rejected: str, accepted: str) -> str:
     который преобразует 'rejected' форму к проходимой структуре.
 
     Возвращает строку с рекомендацией (csv имён тамперов) для sqlmap
-    --tamper или для внутреннего mutate(). Эвристика по различиям:
-    пробелы/регистр/кавычки/ключевые слова.
+    --tamper или для внутреннего mutate(). Улучшение п.12: вместо чистых
+    эвристик выполняется прямой перебор реестра — если какой-то тампер
+    (или пара) точно отображает rejected в accepted, возвращается он;
+    иначе включается fallback-эвристика по структурным различиям.
     """
+    registry: Dict[str, Callable] = {**BUILTIN_TAMPERS, **EXTRA_TAMPERS}
+
+    # --- точное совпадение одиночным тампером ---------------------------
+    for name, fn in registry.items():
+        try:
+            if fn(rejected) == accepted:
+                return name
+        except Exception:
+            continue
+
+    # --- совпадение парной цепочкой ------------------------------------
+    for n1, f1 in registry.items():
+        try:
+            mid = f1(rejected)
+        except Exception:
+            continue
+        for n2, f2 in registry.items():
+            try:
+                if f2(mid) == accepted:
+                    return f"{n1},{n2}"
+            except Exception:
+                continue
+
+    # --- частичное улучшение: тампер, сокращающий «дистанцию» -----------
+    def dist(x: str) -> int:
+        return sum(1 for a, b in zip(x, accepted) if a != b) + abs(
+            len(x) - len(accepted))
+
+    best_name, best_d = "", dist(rejected)
+    for name, fn in registry.items():
+        try:
+            d = dist(fn(rejected))
+        except Exception:
+            continue
+        if d < best_d:
+            best_name, best_d = name, d
+
+    # --- fallback-эвристика (оригинальная, сохранена) --------------------
     hints: List[str] = []
     if " " in rejected and "/" in accepted:
         hints.append("space2comment")
@@ -214,6 +254,78 @@ def generate_tamper_from_sample(rejected: str, accepted: str) -> str:
         hints.append("equaltolike")
     if re.search(r"SEL.*?ECT", accepted, re.I) and "/**/" in accepted:
         hints.append("nonrecursivereplacement")
+    if best_name:
+        hints.insert(0, best_name)
     if not hints:  # безопасный дефолт — каскад базовых
         hints = ["space2comment", "randomcase"]
     return ",".join(dict.fromkeys(hints))
+
+
+# ---------------------------------------------------------------------------
+# П.12: TamperScript — генерация standalone .py файла в формате sqlmap
+# (--tamper загрузчик ожидает DEFENCE / tamper() в модуле).
+# ---------------------------------------------------------------------------
+_TAMPER_TEMPLATE = '''"""{name}.py — автогенератор SQLOrchestra (sqlo/tamper).
+
+Совместим с sqlmap: --tamper={name}
+Цепочка: {chain}
+Генерация: sqlo.tamper.emit_tamper_script(chain, path)
+"""
+from __future__ import annotations
+
+import random
+import re
+from urllib.parse import quote
+
+DEFENCE = "%27protected%27"   # маркер sqlmap (не используется напрямую)
+
+
+{TAMPERS}
+
+
+def tamper(payload, **kwargs):
+    """Применяет цепочку тамперов к payload."""
+    out = payload
+    for fn in _CHAIN:
+        try:
+            out = fn(out)
+        except Exception:
+            pass
+    return out
+'''
+
+
+def emit_tamper_script(chain: List[str], path: str,
+                      registry: Optional[Dict[str, Callable]] = None
+                      ) -> str:
+    """Собрать sqlmap-совместимый tamper-скрипт из цепочки имён.
+
+    Возвращает путь к записанному файлу. Тела функций копируются через
+    inspect.getsource — скрипт самодостаточен (без зависимостей от sqlo).
+    """
+    import inspect
+    import os
+
+    reg = registry or {**BUILTIN_TAMPERS, **EXTRA_TAMPERS}
+    names = [n for n in chain if n in reg]
+    fns = [reg[n] for n in names]
+    if not fns:
+        raise ValueError(f"empty tamper chain: {chain!r}")
+
+    bodies = []
+    for fn in fns:
+        src = inspect.getsource(fn)
+        bodies.append(src.rstrip() + "\n")
+    names_csv = ", ".join(repr(f.__name__) for f in fns)
+    bodies.append(f"_CHAIN = [{names_csv}]\n")
+
+    name = "sqlo_" + "_".join(names)[:48]
+    code = _TAMPER_TEMPLATE.format(
+        name=name,
+        chain=" -> ".join(names),
+        TAMPERS="\n\n".join(bodies))
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fp:
+        fp.write(code)
+    return path
+

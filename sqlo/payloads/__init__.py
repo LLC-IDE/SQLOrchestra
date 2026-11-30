@@ -15,6 +15,8 @@ from sqlo.payloads.detect import (
 from sqlo.payloads.advanced import (
     ADVANCED_PAYLOADS, SECOND_ORDER, JSON_NOSQL_AUTH, HEADER_INJECTION,
     WIDE_BYTE, STACKED_RCE, UNION_FINGERPRINT,
+    STACKED_SAFE, HINT_FUZZ, ENCODING_SMUGGLE, NOSQL_TIME,
+    build_union_probe, for_dbms, all_payloads_for, CATEGORIES,
 )
 from sqlo.payloads.grammar import GrammarGenerator
 from sqlo.payloads.oob import OOBChannel, OOB_DOMAIN_DEFAULT
@@ -24,5 +26,7 @@ __all__ = [
     "ERROR_SIGNATURES", "NOSQL_ERROR_SIGS", "NOSQL_PROBE_KEYS",
     "ADVANCED_PAYLOADS", "SECOND_ORDER", "JSON_NOSQL_AUTH",
     "HEADER_INJECTION", "WIDE_BYTE", "STACKED_RCE", "UNION_FINGERPRINT",
+    "STACKED_SAFE", "HINT_FUZZ", "ENCODING_SMUGGLE", "NOSQL_TIME",
     "GrammarGenerator", "OOBChannel", "OOB_DOMAIN_DEFAULT",
+    "build_union_probe", "for_dbms", "all_payloads_for", "CATEGORIES",
 ]

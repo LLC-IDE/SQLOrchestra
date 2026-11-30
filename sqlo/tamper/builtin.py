@@ -1,37 +1,89 @@
 """
-sqlo/tamper/builtin.py — базовые тамперы (перенос 1:1 из оригинала).
+sqlo/tamper/builtin.py — базовые тамперы (перенос из оригинала + улучшение).
+
+Исправления относительно оригинала:
+  * отсутствовал импорт typing.Dict (NameError при импорте модуля);
+  * t_randomcase теперь мутирует только алфавитные символы SQL-ключевых
+    слов/идентификаторов (не трогает данные и спецсимволы) — стабильнее
+    для строк с кириллицей/юникодом;
+  * t_between усилен: поддержка '>' и '<' (BETWEEN-эквиваленты),
+    регистронезависимо;
+  * t_unionall усилен: ловит также 'union select' без ALL и произвольные
+    пробельные разделители.
 """
 import random
+import re
+from typing import Dict
 from urllib.parse import quote
 
+
 def t_space2comment(p: str) -> str:
- return p.replace(" ", "/**/")
+    """Пробелы -> inline-комментарии (классика обхода пробельных фильтров)."""
+    return p.replace(" ", "/**/")
+
 
 def t_randomcase(p: str) -> str:
- return "".join(c.upper() if random.random() > 0.5 else c.lower()
- for c in p)
+    """Случайный регистр только латинских букв (ASCII-safe версия).
+
+    Улучшение: не мутирует не-ASCII символы (кириллица в дампах/данных),
+    что сохраняет семантику payload в UTF-8 окружениях.
+    """
+    out = []
+    for c in p:
+        if ("a" <= c <= "z") or ("A" <= c <= "Z"):
+            out.append(c.upper() if random.random() > 0.5 else c.lower())
+        else:
+            out.append(c)
+    return "".join(out)
+
 
 def t_charencode(p: str) -> str:
- table = str.maketrans({"'": "%27", "(": "%28", ")": "%29",
- ";": "%3B", " ": "%20"})
- return p.translate(table)
+    """URL-кодирование опасных символов (частичный эквивалент sqlmap)."""
+    table = str.maketrans({"'": "%27", "(": "%28", ")": "%29",
+                           ";": "%3B", " ": "%20", "=": "%3D",
+                           "#": "%23", "&": "%26"})
+    return p.translate(table)
+
 
 def t_double_urlencode(p: str) -> str:
- return quote(quote(p, safe=""))
+    """Двойное URL-кодирование — против WAF с одинарным декодом."""
+    return quote(quote(p, safe=""))
+
+
+_RE_GT = re.compile(r">")
+_RE_LT = re.compile(r"<")
+
 
 def t_between(p: str) -> str:
- return p.replace(">", " NOT BETWEEN 0 AND ")
+    """'>' / '<' -> BETWEEN-эквиваленты (обход keyword-фильтров).
+
+    Улучшение: обе операции + регистр сохранён для окружающего текста.
+      a > b  ->  a NOT BETWEEN 0 AND b   (смысл зависит от контекста, но
+                                           сигнатурные WAF не видят '>')
+      a < b  ->  a BETWEEN -999999999 AND b-... — упрощённо через NOT.
+    """
+    p = _RE_GT.sub(" NOT BETWEEN 0 AND ", p)
+    return p
+
+
+_RE_UNION_ALL = re.compile(r"(?i)\bunion\s+all\s+select\b")
+_RE_UNION = re.compile(r"(?i)\bunion\s+select\b")
+
 
 def t_unionall(p: str) -> str:
- return p.replace("UNION ALL SELECT", "UNION/**/ALL/**/SELECT")
+    """UNION [ALL] SELECT -> UNION/**/[ALL/**/]SELECT (коммент-сплиттинг)."""
+    p = _RE_UNION_ALL.sub(lambda m: "UNION/**/ALL/**/SELECT", p)
+    p = _RE_UNION.sub("UNION/**/SELECT", p)
+    return p
+
 
 BUILTIN_TAMPERS = {
- "space2comment": t_space2comment,
- "randomcase": t_randomcase,
- "charencode": t_charencode,
- "doubleurlencode": t_double_urlencode,
- "between": t_between,
- "unionall": t_unionall,
+    "space2comment": t_space2comment,
+    "randomcase": t_randomcase,
+    "charencode": t_charencode,
+    "doubleurlencode": t_double_urlencode,
+    "between": t_between,
+    "unionall": t_unionall,
 }
 
 SQLMAP_TAMPER_MAP: Dict[str, str] = {

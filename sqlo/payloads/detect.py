@@ -8,7 +8,12 @@ NOSQL_*), плюс улучшение п.11 ТЗ: добавлены error-based
 """
 from __future__ import annotations
 
-from db_matrix import NOSQL_DBMS as _DBM_NOSQL  # внешний реестр NoSQL
+import sqlo.core.compat  # noqa: F401  (sys.path для плоских модулей оригинала)
+
+try:
+    from db_matrix import NOSQL_DBMS as _DBM_NOSQL  # внешний реестр NoSQL
+except ImportError:  # db_matrix недоступен — внутренний набор остаётся
+    _DBM_NOSQL = set()
 
 # ---------------------------------------------------------------------------
 # Time/error-based детект (оригинал + error-based дополнения)
