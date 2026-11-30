@@ -21,3 +21,4 @@ sqli_report_target_1.json
 .env
 .env.local
 *.env.*
+sqlo-progress.bundle
