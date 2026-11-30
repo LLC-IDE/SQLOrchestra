@@ -93,6 +93,7 @@
     "https://www.zsu.gov.ua/en/search.php?q=1": "pending",
     "http://51.210.178.147:33060/": "error",
     "http://testphp.vulnweb.com/": "pending",
-    "https://testphp.vulnweb.com": "running"
+    "https://testphp.vulnweb.com": "pending",
+    "http://127.0.0.1:9/": "error"
   }
 }
