@@ -2,3 +2,9 @@
 *.deb
 sqlo-progress.bundle
 dist/*.bundle
+__pycache__/
+*.pyc
+logs/
+dist/
+.pytest_cache/
+*.egg-info/
