@@ -1,0 +1,23 @@
+{
+  "backends": ["deepseek", "groq-70b", "groq-8b"],
+
+  "deepseek": {
+    "key": "sk-ВСТАВЬ_СВОЙ_КЛЮЧ_СЮДА",
+    "model": "deepseek-chat",
+    "rpm": 60
+  },
+
+  "groq-70b": {
+    "key": "gsk_ВСТАВЬ_СВОЙ_КЛЮЧ_СЮДА",
+    "model": "llama-3.3-70b-versatile",
+    "rpm": 30,
+    "tpm": 6000
+  },
+
+  "groq-8b": {
+    "key": "gsk_ВСТАВЬ_СВОЙ_КЛЮЧ_СЮДА",
+    "model": "llama-3.1-8b-instant",
+    "rpm": 30,
+    "tpm": 6000
+  }
+}

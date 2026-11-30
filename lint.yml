@@ -1,0 +1,35 @@
+name: lint
+
+on:
+ push:
+ branches: [main]
+ pull_request:
+
+jobs:
+ lint:
+ runs-on: ubuntu-latest
+ steps:
+ - uses: actions/checkout@v4
+
+ - uses: actions/setup-python@v5
+ with:
+ python-version: "3.12"
+
+ - name: Install linters
+ run: pip install flake8 pyflakes
+
+ - name: Syntax check
+ run: python -m py_compile sqli_orchestrator.py
+
+ - name: flake8 (errors only)
+ run: flake8 sqli_orchestrator.py --count --select=E9,F63,F7,F82 \
+ --show-source --statistics
+
+ - name: Install runtime deps
+ run: pip install curl_cffi sqlmap
+
+ - name: Smoke test (--version)
+ run: python sqli_orchestrator.py --version
+
+ - name: Smoke test (help)
+ run: python sqli_orchestrator.py --help
