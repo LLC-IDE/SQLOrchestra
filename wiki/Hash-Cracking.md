@@ -19,4 +19,4 @@ Per-format rule sets best-practice defaults (prepend/append year patterns, leets
 - Results written into report ("Cracked credentials" table: user, hash, plaintext, method, time).
 
 ## Availability
-hashcat/john are part of the core-kit bootstrap ([First Run](First-Run-&-Tool-Bootstrap.md)); without them the pipeline stops at *command generation* and prints ready-to-run lines for an external cracking box.
+hashcat/john are part of the core-kit bootstrap ([First Run](First-Run-and-Tool-Bootstrap.md)); without them the pipeline stops at *command generation* and prints ready-to-run lines for an external cracking box.

@@ -8,7 +8,7 @@ What happens, stage by stage (code: `sqlo/core/auto.py::run_auto`):
 - URL → parameter positions parsed; if no injectable param found, auto mode fuzzes common params (`id,q,page,user,...`).
 
 ## 2. Tool bootstrap check
-Cached result from first run is consulted; missing core tools trigger background install (see [First Run](First-Run-&-Tool-Bootstrap.md)).
+Cached result from first run is consulted; missing core tools trigger background install (see [First Run](First-Run-and-Tool-Bootstrap.md)).
 
 ## 3. Recon (`sqlo/recon`)
 - nmap quick scan (`-sV -T4 --top-ports 1000` fallback: built-in TCP connect scanner)
