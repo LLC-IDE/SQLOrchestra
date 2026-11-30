@@ -3531,6 +3531,8 @@ def main():
  help="Словарь для crack-слоя (default: встроенный top-1k + rules)")
  ap.add_argument("--check-tools", action="store_true",
  help="Только проверить/установить комплект инструментов (п.6) и выйти")
+ ap.add_argument("--check-sources", action="store_true",
+ help="Проверить живость GitHub payload-источников (п.16), обновить sources_live.json и выйти")
  ap.add_argument("--redis", default="",
  help="Redis URL: режим ДИСПЕТЧЕРА (пуш целей в очередь)")
  ap.add_argument("--redis-worker", default="",
@@ -3558,7 +3560,23 @@ def main():
      else:
          sys.exit(rc)
 
- # --- SQLO v4 (п.5/п.16): бренд-баннер + выбор режима CLI/GUI --------------
+if getattr(args, "check_sources", False):
+   # п.16: живой аудит внешних GitHub payload-источников
+   try:
+       from sqlo.payloads import live_check
+   except Exception as e:
+       log(f"[-] payloads-слой недоступен: {e}")
+       sys.exit(2)
+   rep = live_check.run(log=log)
+   log(f"=== Payload-источники: {rep['alive']}/{rep['total']} живых ===")
+   for r in rep["results"]:
+       mark = "+" if r["ok"] else "-"
+       name = r["url"].split("github.com/")[-1][:72]
+       log(f" [{mark}] {r.get('kind','?'):<3} {str(r.get('bytes','-')):>7}B  {name}")
+   log(f"-> {rep['path']}")
+   sys.exit(0 if rep["alive"] else 1)
+
+# --- SQLO v4 (п.5/п.16): бренд-баннер + выбор режима CLI/GUI --------------
  # --no-gui/--cli форсируют CLI; --gui запускает GUI и завершает main();
  # интерактивный вопрос — только на TTY без явного флага (иначе CLI молча).
  if not getattr(args, "no_gui", False) and not getattr(args, "cli", False):
@@ -3572,7 +3590,8 @@ def main():
          sys.exit(run_gui(argv=sys.argv[1:]))
      if sys.stdin.isatty() and not (args.url or args.list or args.search
                                     or args.redis or args.redis_worker
-                                    or args.check_tools):
+                                    or args.check_tools
+                                    or getattr(args, "check_sources", False)):
          try:
              _mode = input("[SQLO] Режим: (G)UI / (C)LI [по умолчанию C]: ")\
                  .strip().lower()
@@ -3612,6 +3631,7 @@ def main():
          sys.stdout.flush()
      except Exception:
          pass
+
 
  if getattr(args, "check_tools", False):
      try:

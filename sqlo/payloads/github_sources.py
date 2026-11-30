@@ -31,16 +31,33 @@ from typing import Dict, List
 _CACHE_DIR = os.path.join(os.path.expanduser("~"), ".sqlo")
 _CACHE_FILE = os.path.join(_CACHE_DIR, "github_payloads.json")
 
-# (url, тип) — тип: md = fenced code blocks, txt = построчно, py = имена
+# (url, тип) — тип: md = fenced code blocks, txt = построчно, py = имена.
+# П.16 live-check 2026-11-30: payloadbox/* и orzai/injection-lab удалены с
+# GitHub (404 через API) — заменены на проверенные живые источники
+# (fuzzdb-project/fuzzdb, HackTricks-wiki/hacktricks). Актуальный статус
+# всех источников: sqlo/payloads/sources_live.json (sqlo --check-sources).
 SOURCES = [
     ("https://raw.githubusercontent.com/swisskyrepo/PayloadsAllTheThings/"
      "master/SQL%20Injection/README.md", "md"),
     ("https://raw.githubusercontent.com/swisskyrepo/PayloadsAllTheThings/"
      "master/NoSQL%20Injection/README.md", "md"),
-    ("https://raw.githubusercontent.com/payloadbox/sql-injection-payload-list/"
-     "master/README.md", "md"),
-    ("https://raw.githubusercontent.com/orzai/injection-lab/master/"
-     "sqlmap/sql_injections.txt", "txt"),
+    # fuzzdb — классические детект-наборы по СУБД (построчно; точные имена
+    # файлов сверены через GitHub trees API, регистр важен: MySQL.txt)
+    ("https://raw.githubusercontent.com/fuzzdb-project/fuzzdb/master/"
+     "attack/sql-injection/detect/Generic_SQLI.txt", "txt"),
+    ("https://raw.githubusercontent.com/fuzzdb-project/fuzzdb/master/"
+     "attack/sql-injection/detect/MSSQL.txt", "txt"),
+    ("https://raw.githubusercontent.com/fuzzdb-project/fuzzdb/master/"
+     "attack/sql-injection/detect/MySQL.txt", "txt"),
+    ("https://raw.githubusercontent.com/fuzzdb-project/fuzzdb/master/"
+     "attack/sql-injection/detect/oracle.txt", "txt"),
+    ("https://raw.githubusercontent.com/fuzzdb-project/fuzzdb/master/"
+     "attack/no-sql-injection/mongodb.txt", "txt"),
+    # HackTricks — bypass/hashbypass листы
+    ("https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/"
+     "src/files/sqli-hashbypass.txt", "txt"),
+    ("https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/"
+     "src/pentesting-web/sql-injection/README.md", "md"),
 ]
 
 _SQL_HINT = re.compile(

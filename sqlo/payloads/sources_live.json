@@ -1,0 +1,71 @@
+{
+  "checked_at": "2026-11-30T12:47:09",
+  "total": 9,
+  "alive": 9,
+  "results": [
+    {
+      "url": "https://raw.githubusercontent.com/swisskyrepo/PayloadsAllTheThings/master/SQL%20Injection/README.md",
+      "status": 200,
+      "bytes": 33229,
+      "ok": true,
+      "kind": "md"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/swisskyrepo/PayloadsAllTheThings/master/NoSQL%20Injection/README.md",
+      "status": 200,
+      "bytes": 8245,
+      "ok": true,
+      "kind": "md"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/fuzzdb-project/fuzzdb/master/attack/sql-injection/detect/Generic_SQLI.txt",
+      "status": 200,
+      "bytes": 1,
+      "ok": true,
+      "kind": "txt"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/fuzzdb-project/fuzzdb/master/attack/sql-injection/detect/MSSQL.txt",
+      "status": 200,
+      "bytes": 448,
+      "ok": true,
+      "kind": "txt"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/fuzzdb-project/fuzzdb/master/attack/sql-injection/detect/MySQL.txt",
+      "status": 200,
+      "bytes": 152,
+      "ok": true,
+      "kind": "txt"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/fuzzdb-project/fuzzdb/master/attack/sql-injection/detect/oracle.txt",
+      "status": 200,
+      "bytes": 7838,
+      "ok": true,
+      "kind": "txt"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/fuzzdb-project/fuzzdb/master/attack/no-sql-injection/mongodb.txt",
+      "status": 200,
+      "bytes": 494,
+      "ok": true,
+      "kind": "txt"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/files/sqli-hashbypass.txt",
+      "status": 200,
+      "bytes": 1126,
+      "ok": true,
+      "kind": "txt"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/pentesting-web/sql-injection/README.md",
+      "status": 200,
+      "bytes": 39944,
+      "ok": true,
+      "kind": "md"
+    }
+  ],
+  "path": "/workspace/sqlo/payloads/sources_live.json"
+}
