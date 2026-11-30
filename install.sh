@@ -25,7 +25,7 @@ echo "[*] Настройка виртуального окружения и Pyth
 python3 -m venv /opt/sqlo-env
 source /opt/sqlo-env/bin/activate
 pip install --upgrade pip
-pip install curl_cffi sqlmap redis pybind11 requests dnspython customtkinter
+pip install -r requirements.txt
 
 if ! command -v ghauri &> /dev/null; then
     echo "[*] Установка Ghauri..."
@@ -33,7 +33,7 @@ if ! command -v ghauri &> /dev/null; then
 fi
 
 echo "[*] Компиляция C++ ядра (sqli_core)..."
-cd tamper
+mkdir -p tamper && cp scripts/sqli_core.cpp tamper/ && cd tamper
 python3 -c "import pybind11, subprocess; subprocess.check_call(['g++', '-O3', '-Wall', '-shared', '-std=c++17', '-fPIC', f'-I{pybind11.get_include()}', 'sqli_core.cpp', '-o', 'sqli_core.so'])"
 cd ..
 

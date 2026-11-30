@@ -17,6 +17,10 @@ Page instfiles
 Section "SQLO core + launcher" SecMain
   SetOutPath "$INSTDIR"
   File /r "${SRCDIR}\sqlo"
+  File /r "${SRCDIR}\tools"
+  File /r "${SRCDIR}\scripts"
+  File "${SRCDIR}\db_matrix.py"
+  File "${SRCDIR}\models.py"
   File /r "${SRCDIR}\bin"
   File "${SRCDIR}\sqli_orchestrator.py"
   DetailPrint "Ядро и лаунчеры скопированы в $INSTDIR"

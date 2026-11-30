@@ -2473,6 +2473,7 @@ class SQLiOrchestrator:
      return candidates
  def _find_and_apply_origin(self) -> None:
      try:
+         from sqlo.core import compat  # noqa: F401  (добавляет tools/ в sys.path)
          import origin_hunter
      except ImportError:
          log("[ORIGIN] origin_hunter.py не найден — пропуск")

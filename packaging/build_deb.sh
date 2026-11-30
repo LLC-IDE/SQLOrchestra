@@ -11,7 +11,7 @@ VER="$(grep -m1 '__version__' "$ROOT/sqli_orchestrator.py" | sed "s/.*'\(.*\)'.*
 rm -rf "$PKG/usr/share/sqlo"      # чистим только staging кода:
                                    # desktop/man из usr/share/{applications,man} храним в git
 mkdir -p "$STAGE"
-cp -r "$ROOT/sqlo" "$ROOT/bin" "$ROOT/sqli_orchestrator.py" "$STAGE/"
+cp -r "$ROOT/sqlo" "$ROOT/bin" "$ROOT/tools" "$ROOT/scripts" "$ROOT/db_matrix.py" "$ROOT/models.py" "$ROOT/sqli_orchestrator.py" "$STAGE/"
 [ -f "$ROOT/worm_config.example.json" ] && cp "$ROOT/worm_config.example.json" "$STAGE/"
 find "$STAGE" -name __pycache__ -type d -exec rm -rf {} + 2>/dev/null || true
 # в staging не тащим мусор: только python-исходники

@@ -35,11 +35,28 @@ def project_root() -> str:
     return ""
 
 
+def tools_dir(root: str = "") -> str:
+    """Каталог tools/ с перенесёнными standalone-модулями (net_iface и др.)."""
+    root = root or project_root()
+    cand = os.path.join(root, "tools")
+    return cand if os.path.isdir(cand) else ""
+
+
 def ensure_path() -> None:
-    """Однократно добавить корень проекта в sys.path."""
+    """Однократно добавить корень проекта и tools/ в sys.path.
+
+    Исторически плоские модули лежали в корне; при уборке репозитория
+    standalone-инструменты (net_iface, origin_hunter, asn_shodan,
+    deep_finder, oob_dns_server) переехали в tools/. Чтобы старые
+    `import net_iface` работали без правок, оба каталога добавляются
+    в sys.path. Корень остаётся приоритетным (db_matrix, models).
+    """
     root = project_root()
     if root and root not in sys.path:
         sys.path.insert(0, root)
+    td = tools_dir(root)
+    if td and td not in sys.path:
+        sys.path.insert(1 if root in sys.path else 0, td)
 
 
 ensure_path()

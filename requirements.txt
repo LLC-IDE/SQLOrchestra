@@ -1,0 +1,9 @@
+# SQLOrchestra — Python dependencies (pip install -r requirements.txt)
+curl_cffi>=0.7          # TLS-fingerprint impersonation (Cloudflare bypass)
+requests>=2.31          # fallback HTTP backend
+sqlmap                  # primary injection engine (also pip-installed CLI)
+ghauri                  # fork of sqlmap, extra tamper/detection
+redis                   # distributed worker bus (origin_hunter / batch mode)
+pybind11                # C++ core bindings (scripts/sqli_core.cpp)
+dnspython               # OOB DNS channel (tools/oob_dns_server.py)
+customtkinter           # GUI toolkit (sqlo/ui/app.py)

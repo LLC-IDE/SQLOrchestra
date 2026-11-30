@@ -34,9 +34,12 @@ echo [*] Настройка Python окружения...
 python -m venv "%~dp0sqlo-env"
 call "%~dp0sqlo-env\Scripts\activate.bat"
 python -m pip install --upgrade pip
-pip install curl_cffi sqlmap pybind11 requests dnspython customtkinter
+pip install -r requirements.txt
 
 echo [*] Попытка компиляции C++ ядра...
+if not exist tamper mkdir tamper
+copy scripts\sqli_core.cpp tamper\ >nul
+if not exist scripts\build_sqli_core.py (echo skip) 
 cd tamper
 python -c "import pybind11, subprocess; subprocess.check_call(['g++' if 'g++' in subprocess.run(['where', 'g++'], capture_output=True).text else 'cl', '-O3', '-shared', '-std=c++17', f'-I{pybind11.get_include()}', 'sqli_core.cpp', '-o', 'sqli_core.pyd'])" 2>nul || echo [!] Не удалось скомпилировать C++ ядро. Будет использован Python fallback.
 cd ..

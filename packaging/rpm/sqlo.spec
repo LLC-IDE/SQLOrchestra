@@ -17,7 +17,7 @@ CVE matching, hash-cracking pipeline and HTML reporting. Installs the
 
 %install
 mkdir -p %{buildroot}/opt/sqlo %{buildroot}/usr/bin
-cp -r ../sqlo ../bin ../sqli_orchestrator.py %{buildroot}/opt/sqlo/
+cp -r ../sqlo ../bin ../tools ../scripts ../db_matrix.py ../models.py ../sqli_orchestrator.py %{buildroot}/opt/sqlo/
 cat > %{buildroot}/usr/bin/sqlo <<'EOF'
 #!/bin/bash
 exec python3 /opt/sqlo/bin/sqlo_cli.py "$@"

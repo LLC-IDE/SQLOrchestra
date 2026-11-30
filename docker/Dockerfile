@@ -19,7 +19,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /build
 RUN pip install --no-cache-dir pybind11
 
-COPY sqli_core.cpp build_sqli_core.py./
+COPY scripts/sqli_core.cpp scripts/build_sqli_core.py ./
 
 # Компилируем ядро тем же вызовом, что и локально, но без smoke-теста
 # (в билдере нет нужных зависимостей рантайма — только компиляция)
@@ -55,7 +55,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY --from=builder /build/sqli_core.so /app/sqli_core.so
 
 # Остальной код
-COPY sqli_orchestrator.py oob_dns_server.py sqli_ninja_ext.pl \
+COPY sqli_orchestrator.py db_matrix.py models.py tools/oob_dns_server.py tools/sqli_ninja_ext.pl sqlo/ bin/ \
  build_sqli_core.py sqli_core.cpp./
 
 # Куда складывать отчёты/логи/состояние (монтируется снаружи)
