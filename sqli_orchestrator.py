@@ -3723,7 +3723,7 @@ def main():
  # sqlo.core.auto.run_auto() поверх штатных функций оркестратора.
  if getattr(args, "auto", False):
      if not args.url:
-         ap.error("--auto требует цель: sqlo <URL|IP|IP:port> --auto")
+         ap.error("\u0426\u0435\u043b\u044c \u043f\u0435\u0440\u0435\u0434 \u0444\u043b\u0430\u0433\u043e\u043c: sqlo 192.168.0.107 --auto")
      from sqlo.core.auto import run_auto as _run_auto
      _rc = _run_auto(args.url, args, log=log)
      LOGGER.close()
