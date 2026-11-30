@@ -1,0 +1,15 @@
+#!/bin/bash
+set -e
+# postinst: перенос проекта /usr/share/sqlo -> /opt/sqlo и регистрация команды sqlo
+SRC=/usr/share/sqlo
+DST=/opt/sqlo
+if [ -d "$SRC" ] && [ ! -d "$DST" ]; then
+    mkdir -p /opt
+    mv "$SRC" "$DST"
+fi
+cat > /usr/bin/sqlo <<'EOF'
+#!/bin/bash
+exec python3 /opt/sqlo/bin/sqlo_cli.py "$@"
+EOF
+chmod +x /usr/bin/sqlo
+exit 0

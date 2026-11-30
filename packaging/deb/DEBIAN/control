@@ -1,0 +1,12 @@
+Package: sqlo
+Version: 3.0.0
+Section: utils
+Priority: optional
+Architecture: all
+Depends: python3, python3-pip, nmap, curl, wget
+Maintainer: SQLOrchestra <ops@localhost>
+Description: SQLOrchestra (SQLO) - SQL injection orchestrator
+ Full-fledged SQLi orchestration suite: own detection engine plus
+ sqlmap/ghauri/sqlninja backends, WAF tamper generation, payload
+ libraries, CVE matching, hash-cracking pipeline and HTML reporting.
+ Installs the "sqlo" launcher command (CLI and GUI).

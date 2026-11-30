@@ -1,0 +1,5 @@
+#!/bin/sh
+set -e
+rm -f /usr/bin/sqlo
+[ -d /opt/sqlo ] && rm -rf /opt/sqlo
+exit 0
