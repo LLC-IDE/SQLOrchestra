@@ -1,21 +1,21 @@
-"""
-sqlo/ui/app.py — GUI SQLOrchestra (Tkinter, dark theme, scrollable sections).
+"""sqlo/ui/app.py — GUI SQLOrchestra (Tkinter, swamp-night тема).
 
 Покрывает основные возможности CLI: цель/список, СУБД, тамперы/payloads,
 CVE, crack, инструменты, HTML-отчёт и режим --auto.
 
 Логика запуска: сбор аргументов -> subprocess текущего оркестратора
 (тот же кодовый путь, что и CLI; дублирования нет). Поток stdout читается
-в отдельном потоке и пишется в текстовое окно без блокировки UI.
+в отдельном потоке и пишется в live-консоль без блокировки UI.
 
 Архитектура layout:
   Root
-   ├── Header (brand + status)             [fixed]
-   ├── Body: notebook of ScrolledPanels    [expand] | live console [expand]
-   └── Footer: Start / Stop / Clear / Open [fixed]
+   ├── Header: ASCII-логотип + tagline + status dot        [fixed]
+   ├── Body: Notebook (Target / Engine / Attack / Output),
+   │         каждая вкладка = ScrollPanel — контент не клипится [expand]
+   ├── Console: live stdout оркестратора с тегами           [expand]
+   └── Footer: START / STOP / Clear / Open report           [fixed]
 
-Каждая секция — ScrolledPanel: Canvas + Scrollbar + inner Frame с
-привязкой колеса мыши. Чекбоксы никогда не уходят за границу окна.
+Токены дизайна — в theme.py, переиспользуемые виджеты — в widgets.py.
 """
 from __future__ import annotations
 
@@ -28,23 +28,13 @@ import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
+from .theme import (ACCENT, BG, BG2, BORDER, CONSOLE_BG, FG, FG_DIM,
+                    LOGO_LINES, TAGLINE, apply_dark_style, mono_font)
+from .widgets import Card, CheckRow, Console, ScrollPanel, StatusDot
+
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(os.path.dirname(_HERE))  # каталог проекта
 _ORCH = os.path.join(_ROOT, "sqli_orchestrator.py")
-
-# ---------------------------------------------------------------- palette ---
-BG      = "#0d1117"   # фон окна (github-dark)
-BG2     = "#161b22"   # фон панелей
-BG3     = "#21262d"   # поля ввода
-FG      = "#c9d1d9"   # основной текст
-FG_DIM  = "#8b949e"   # вторичный текст
-ACCENT  = "#58a6ff"   # синий акцент
-GREEN   = "#3fb950"   # run
-RED     = "#f85149"   # stop / error
-AMBER   = "#d29922"   # warn
-FONT    = ("Consolas", 10)
-FONT_B  = ("Consolas", 10, "bold")
-FONT_H  = ("Consolas", 11, "bold")
 
 
 def _python_bin() -> str:
@@ -52,307 +42,216 @@ def _python_bin() -> str:
     return sys.executable or shutil.which("python3") or "python"
 
 
-# ======================================================== scrolled panel ====
-class ScrolledPanel(ttk.Frame):
-    """Вертикально прокручиваемая панель с поддержкой колеса мыши."""
-
-    _is_scroller = True  # маркер для глобального wheel-хендлера
-
-    def __init__(self, master, title: str, height: int = 200, **kw):
-        super().__init__(master, style="Card.TFrame", **kw)
-        lbl = ttk.Label(self, text=title, style="Section.TLabel")
-        lbl.pack(anchor="w", padx=10, pady=(8, 2))
-        ttk.Separator(self, orient="horizontal").pack(fill="x", padx=10)
-
-        wrap = ttk.Frame(self, style="Card.TFrame")
-        wrap.pack(fill="both", expand=True, padx=6, pady=(2, 6))
-
-        self.canvas = tk.Canvas(wrap, bg=BG2, highlightthickness=0,
-                                borderwidth=0, height=height)
-        vsb = ttk.Scrollbar(wrap, orient="vertical", command=self.canvas.yview)
-        self.canvas.configure(yscrollcommand=vsb.set)
-        vsb.pack(side="right", fill="y")
-        self.canvas.pack(side="left", fill="both", expand=True)
-
-        self.inner = ttk.Frame(self.canvas, style="Card.TFrame")
-        self._win = self.canvas.create_window((0, 0), window=self.inner,
-                                              anchor="nw")
-        self.inner.bind("<Configure>", self._on_inner)
-        self.canvas.bind("<Configure>", self._on_canvas)
-        for ev in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-            self.canvas.bind_all(ev, self._on_wheel, add="+")
-
-    def _on_inner(self, _e):
-        self.canvas.configure(scrollregion=self.canvas.bbox("all"))
-
-    def _on_canvas(self, e):
-        self.canvas.itemconfigure(self._win, width=e.width - 4)
-
-    def _on_wheel(self, e):
-        w = e.widget
-        while w is not None:
-            if isinstance(w, tk.Text) or getattr(w, "_is_scroller", False):
-                return  # скроллит тот виджет, над которым курсор
-            w = getattr(w, "master", None)
-        if getattr(e, "num", None) == 4:
-            self.canvas.yview_scroll(-1, "units")
-        elif getattr(e, "num", None) == 5:
-            self.canvas.yview_scroll(1, "units")
-        else:
-            self.canvas.yview_scroll(int(-1 * (e.delta / 120)), "units")
-
-    def add(self, widget, **pack_kw):
-        pack_kw.setdefault("anchor", "w")
-        pack_kw.setdefault("padx", 8)
-        pack_kw.setdefault("pady", 2)
-        widget.pack(in_=self.inner, **pack_kw)
-        return widget
-
-
-# ============================================================== main app ====
 class SqloApp(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("SQLOrchestra — SQL Injection Orchestrator")
-        self.geometry("1180x760")
-        self.minsize(980, 640)
+        self.geometry("1200x800")
+        self.minsize(960, 640)
         self.configure(bg=BG)
         self._proc: subprocess.Popen | None = None
         self._q: queue.Queue[str] = queue.Queue()
-        self._build_style()
+        self._last_report = ""
+        apply_dark_style(self)
         self._build_layout()
         self.after(100, self._drain_queue)
-
-    # ------------------------------------------------------------- styles --
-    def _build_style(self):
-        s = ttk.Style(self)
-        try:
-            s.theme_use("clam")
-        except tk.TclError:
-            pass
-        s.configure(".", background=BG, foreground=FG, font=FONT)
-        s.configure("Card.TFrame", background=BG2)
-        s.configure("Root.TFrame", background=BG)
-        s.configure("Footer.TFrame", background=BG2)
-        s.configure("Section.TLabel", background=BG2, foreground=ACCENT,
-                    font=FONT_H)
-        s.configure("TLabel", background=BG, foreground=FG)
-        s.configure("Dim.TLabel", background=BG2, foreground=FG_DIM)
-        s.configure("TCheckbutton", background=BG2, foreground=FG,
-                    focuscolor=BG2, padding=2)
-        s.map("TCheckbutton",
-              background=[("active", BG2)],
-              foreground=[("selected", GREEN)])
-        s.configure("TRadiobutton", background=BG2, foreground=FG,
-                    focuscolor=BG2)
-        s.map("TRadiobutton", background=[("active", BG2)])
-        s.configure("TEntry", fieldbackground=BG3, foreground=FG,
-                    insertcolor=FG, bordercolor=BG3, lightcolor=BG3,
-                    darkcolor=BG3)
-        s.configure("TSpinbox", fieldbackground=BG3, foreground=FG,
-                    arrowcolor=FG, bordercolor=BG3)
-        s.configure("TNotebook", background=BG, tabmargins=(8, 4, 8, 0))
-        s.configure("TNotebook.Tab", background=BG3, foreground=FG_DIM,
-                    padding=(14, 6))
-        s.map("TNotebook.Tab",
-              background=[("selected", BG2)],
-              foreground=[("selected", ACCENT)])
-        s.configure("Vertical.TScrollbar", background=BG3,
-                    troughcolor=BG2, arrowcolor=FG)
-        s.configure("Start.TButton", background=GREEN, foreground="#0d1117",
-                    font=FONT_B)
-        s.configure("Stop.TButton", background=RED, foreground="#ffffff",
-                    font=FONT_B)
-        s.configure("Neutral.TButton", background=BG3, foreground=FG)
+        self.protocol("WM_DELETE_WINDOW", self._on_close)
 
     # ------------------------------------------------------------- layout --
     def _build_layout(self):
-        root = ttk.Frame(self, style="Root.TFrame")
-        root.pack(fill="both", expand=True, padx=10, pady=8)
+        root = tk.Frame(self, bg=BG)
+        root.pack(fill="both", expand=True, padx=12, pady=(10, 8))
         root.columnconfigure(0, weight=1)
-        root.columnconfigure(1, weight=1)
-        root.rowconfigure(1, weight=1)
+        root.rowconfigure(1, weight=3)
+        root.rowconfigure(2, weight=2)
 
-        # ---- header ----
-        head = ttk.Frame(root, style="Root.TFrame")
-        head.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 6))
-        ttk.Label(head, text="▓█ SQLOrchestra █▓",
-                  style="Section.TLabel").pack(side="left")
+        # ---- header: логотип + статус -----------------------------------
+        head = tk.Frame(root, bg=BG)
+        head.grid(row=0, column=0, sticky="ew", pady=(0, 8))
+        logo_f = tk.Frame(head, bg=BG)
+        logo_f.pack(side="left")
+        for line in LOGO_LINES:
+            tk.Label(logo_f, text=line, bg=BG, fg=ACCENT,
+                     font=mono_font(9, True)).pack(anchor="w")
+        tk.Label(logo_f, text=TAGLINE, bg=BG, fg=FG_DIM,
+                 font=mono_font(8)).pack(anchor="w", pady=(2, 0))
+        st = tk.Frame(head, bg=BG)
+        st.pack(side="right", pady=(6, 0))
+        self.dot = StatusDot(st)
+        self.dot.pack(anchor="e")
         self.status_var = tk.StringVar(value="idle")
-        ttk.Label(head, textvariable=self.status_var,
-                  style="Dim.TLabel").pack(side="right")
+        tk.Label(st, textvariable=self.status_var, bg=BG, fg=FG_DIM,
+                 font=mono_font(9)).pack(anchor="e")
 
-        # ---- left: notebook ----
-        nb = ttk.Notebook(root)
-        nb.grid(row=1, column=0, sticky="nsew", padx=(0, 6))
-        pages = {}
-        for key, name in (("target", " Target "), ("engine", " Engine "),
-                          ("attack", " Attack "), ("output", " Output ")):
-            f = ttk.Frame(nb, style="Card.TFrame")
-            nb.add(f, text=name)
-            f.columnconfigure(0, weight=1)
-            f.rowconfigure(0, weight=1)
-            pages[key] = f
-        self._build_target(pages["target"])
-        self._build_engine(pages["engine"])
-        self._build_attack(pages["attack"])
-        self._build_output(pages["output"])
+        # ---- body: notebook вкладок + консоль ----------------------------
+        mid = tk.Frame(root, bg=BG)
+        mid.grid(row=1, column=0, sticky="nsew")
+        mid.columnconfigure(0, weight=5)
+        mid.columnconfigure(1, weight=4)
+        mid.rowconfigure(0, weight=1)
 
-        # ---- right: live console ----
-        con = ttk.Frame(root, style="Card.TFrame")
-        con.grid(row=1, column=1, sticky="nsew", padx=(6, 0))
-        ttk.Label(con, text="LIVE CONSOLE",
-                  style="Section.TLabel").pack(anchor="w", padx=10,
-                                               pady=(8, 2))
-        self.txt = tk.Text(con, bg="#010409", fg=FG, insertbackground=FG,
-                           font=FONT, wrap="word", state="disabled",
-                           relief="flat", padx=8, pady=6)
-        sb = ttk.Scrollbar(con, orient="vertical", command=self.txt.yview)
-        self.txt.configure(yscrollcommand=sb.set)
-        sb.pack(side="right", fill="y", pady=(0, 8))
-        self.txt.pack(side="left", fill="both", expand=True,
-                      padx=(8, 0), pady=(0, 8))
-        self.txt.tag_config("ok", foreground=GREEN)
-        self.txt.tag_config("err", foreground=RED)
-        self.txt.tag_config("warn", foreground=AMBER)
-        self.txt.tag_config("info", foreground=ACCENT)
+        nb = ttk.Notebook(mid)
+        nb.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
+        for key, name in (("target", "◎  TARGET"), ("engine", "⚙  ENGINE"),
+                          ("attack", "⚔  ATTACK"), ("output", "▤  OUTPUT")):
+            page = ScrollPanel(nb)
+            nb.add(page, text=name)
+            setattr(self, f"_page_{key}", page)
+        self._build_target(self._page_target)
+        self._build_engine(self._page_engine)
+        self._build_attack(self._page_attack)
+        self._build_output(self._page_output)
 
-        # ---- footer ----
-        foot = ttk.Frame(root, style="Footer.TFrame")
-        foot.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(8, 0))
-        ttk.Button(foot, text="▶ START", style="Start.TButton",
-                   command=self.start).pack(side="left", padx=8, pady=6)
-        ttk.Button(foot, text="■ STOP", style="Stop.TButton",
-                   command=self.stop).pack(side="left", padx=8, pady=6)
-        ttk.Button(foot, text="Clear log", style="Neutral.TButton",
-                   command=self.clear_log).pack(side="left", padx=8, pady=6)
-        ttk.Button(foot, text="Open report", style="Neutral.TButton",
-                   command=self.open_report).pack(side="right", padx=8,
-                                                  pady=6)
+        con_card = Card(mid, "live console", icon="▮")
+        con_card.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
+        wrap = tk.Frame(con_card.body, bg=CONSOLE_BG)
+        wrap.pack(fill="both", expand=True)
+        self.txt = Console(wrap)
+        csb = ttk.Scrollbar(wrap, orient="vertical", command=self.txt.yview)
+        self.txt.configure(yscrollcommand=csb.set)
+        csb.pack(side="right", fill="y")
+        self.txt.pack(side="left", fill="both", expand=True)
+        self.txt.write("SQLOrchestra GUI ready. Configure → START.", "dim")
+
+        # ---- footer -------------------------------------------------------
+        foot = tk.Frame(root, bg=BG2, highlightbackground=BORDER,
+                        highlightthickness=1)
+        foot.grid(row=2, column=0, sticky="ew", pady=(8, 0))
+        inner = tk.Frame(foot, bg=BG2)
+        inner.pack(fill="x", padx=10, pady=8)
+        ttk.Button(inner, text="▶  START", style="Start.TButton",
+                   command=self.start).pack(side="left")
+        ttk.Button(inner, text="■  STOP", style="Stop.TButton",
+                   command=self.stop).pack(side="left", padx=(8, 0))
+        ttk.Button(inner, text="Clear log", style="Ghost.TButton",
+                   command=self.txt.clear).pack(side="left", padx=(16, 0))
+        ttk.Button(inner, text="Open report", style="Ghost.TButton",
+                   command=self.open_report).pack(side="right")
+        self.cmd_preview = tk.Label(inner, text="", bg=BG2, fg=FG_DIM,
+                                    font=mono_font(8), anchor="e")
+        self.cmd_preview.pack(side="right", padx=(8, 12))
+
+    # ---- helper: строка поля ------------------------------------------------
+    def _field(self, parent, label: str, var, *, browse=None):
+        tk.Label(parent, text=label.upper(), bg=parent["bg"], fg=FG_DIM,
+                 font=mono_font(8)).pack(anchor="w", pady=(10, 1))
+        row = tk.Frame(parent, bg=parent["bg"])
+        row.pack(fill="x")
+        e = ttk.Entry(row, textvariable=var)
+        e.pack(side="left", fill="x", expand=True)
+        if browse:
+            ttk.Button(row, text="…", width=3, style="Ghost.TButton",
+                       command=browse).pack(side="right", padx=(6, 0))
+        return e
 
     # ------------------------------------------------------------ target --
-    def _build_target(self, parent):
-        pan = ScrolledPanel(parent, "TARGET", height=0)
-        pan.pack(fill="both", expand=True)
+    def _build_target(self, pan: ScrollPanel):
+        p = pan.inner
+        c1 = Card(p, "цель", icon="◎")
+        c1.pack(fill="x", padx=10, pady=(10, 4))
         self.var_target = tk.StringVar()
-        ttk.Label(pan.inner, text="URL / IP (можно host:port):",
-                  style="Dim.TLabel").pack(anchor="w", padx=8, pady=(6, 0))
-        ttk.Entry(pan.inner, textvariable=self.var_target,
-                  font=FONT).pack(fill="x", padx=8, pady=2)
-        self.var_wordlist = tk.StringVar()
-        ttk.Label(pan.inner, text="Wordlist (brute paths):",
-                  style="Dim.TLabel").pack(anchor="w", padx=8, pady=(6, 0))
-        row = ttk.Frame(pan.inner, style="Card.TFrame")
-        row.pack(fill="x", padx=8, pady=2)
-        ttk.Entry(row, textvariable=self.var_wordlist,
-                  font=FONT).pack(side="left", fill="x", expand=True)
-        ttk.Button(row, text="…", width=3,
-                   command=self.pick_wordlist).pack(side="right", padx=(4, 0))
+        self._field(c1.body, "URL / IP (можно host:port)", self.var_target)
         self.var_params = tk.StringVar(value="id")
-        ttk.Label(pan.inner, text="Параметры (через запятую):",
-                  style="Dim.TLabel").pack(anchor="w", padx=8, pady=(6, 0))
-        ttk.Entry(pan.inner, textvariable=self.var_params,
-                  font=FONT).pack(fill="x", padx=8, pady=2)
+        self._field(c1.body, "параметры (через запятую)", self.var_params)
+        self.var_wordlist = tk.StringVar()
+        self._field(c1.body, "wordlist (brute paths)", self.var_wordlist,
+                    browse=self.pick_wordlist)
+
+        c2 = Card(p, "режим разведки", icon="◈")
+        c2.pack(fill="x", padx=10, pady=4)
         self.v_auto = tk.BooleanVar(value=True)
-        pan.add(ttk.Checkbutton(pan.inner,
-                                text="--auto (полный автомат: recon→exploit→crack)",
-                                variable=self.v_auto))
+        CheckRow(c2.body, "--auto полный цикл", self.v_auto,
+                 hint="recon → ports → CVE → exploit → crack").pack(fill="x",
+                                                                    pady=3)
         self.v_crawl = tk.BooleanVar(value=True)
-        pan.add(ttk.Checkbutton(pan.inner, text="Crawl / поиск параметров",
-                                variable=self.v_crawl))
+        CheckRow(c2.body, "Crawl / поиск параметров",
+                 self.v_crawl).pack(fill="x", pady=3)
         self.v_cf = tk.BooleanVar(value=False)
-        pan.add(ttk.Checkbutton(pan.inner,
-                                text="CF unhide (обход Cloudflare)",
-                                variable=self.v_cf))
+        CheckRow(c2.body, "CF unhide", self.v_cf,
+                 hint="обход Cloudflare (email-probe/hostcat)").pack(fill="x",
+                                                                     pady=3)
 
     # ------------------------------------------------------------ engine --
-    def _build_engine(self, parent):
-        pan = ScrolledPanel(parent, "ENGINE", height=0)
-        pan.pack(fill="both", expand=True)
+    def _build_engine(self, pan: ScrollPanel):
+        p = pan.inner
+        c1 = Card(p, "движок", icon="⚙")
+        c1.pack(fill="x", padx=10, pady=(10, 4))
         self.var_backend = tk.StringVar(value="auto")
-        for val, lab in (("auto", "auto — определить сам"),
-                         ("sqlmap", "sqlmap"),
-                         ("ghauri", "ghauri"),
-                         ("own", "own_sql (собственный движок)")):
-            pan.add(ttk.Radiobutton(pan.inner, text=lab, value=val,
-                                    variable=self.var_backend))
+        for val, lab, hint in (
+                ("auto", "auto", "определить сам"),
+                ("sqlmap", "sqlmap", "классика"),
+                ("ghauri", "ghauri", "форк sqlmap, лучше WAF"),
+                ("own", "own_sql", "собственный движок, без внешних тулз")):
+            row = tk.Frame(c1.body, bg=BG2)
+            row.pack(fill="x", pady=2)
+            ttk.Radiobutton(row, text=f"{lab:<8} {hint}", value=val,
+                            variable=self.var_backend).pack(anchor="w")
+        c2 = Card(p, "dbms / глубина", icon="▦")
+        c2.pack(fill="x", padx=10, pady=4)
         self.var_dbms = tk.StringVar(value="auto")
-        ttk.Label(pan.inner, text="DBMS:", style="Dim.TLabel").pack(
-            anchor="w", padx=8, pady=(8, 0))
-        ttk.Combobox(pan.inner, textvariable=self.var_dbms, state="readonly",
+        tk.Label(c2.body, text="DBMS", bg=BG2, fg=FG_DIM,
+                 font=mono_font(8)).pack(anchor="w")
+        ttk.Combobox(c2.body, textvariable=self.var_dbms, state="readonly",
                      values=["auto", "mysql", "postgresql", "mssql",
-                             "oracle", "sqlite"]).pack(fill="x", padx=8,
-                                                       pady=2)
+                             "oracle", "sqlite"]).pack(fill="x", pady=(2, 6))
         self.v_dump = tk.BooleanVar(value=False)
-        pan.add(ttk.Checkbutton(pan.inner, text="--dump (дамп таблиц)",
-                                variable=self.v_dump))
+        CheckRow(c2.body, "--dump дамп таблиц", self.v_dump).pack(fill="x",
+                                                                  pady=3)
         self.v_crack = tk.BooleanVar(value=True)
-        pan.add(ttk.Checkbutton(pan.inner,
-                                text="Crack дампа (hashcat/john)",
-                                variable=self.v_crack))
+        CheckRow(c2.body, "Crack дампа", self.v_crack,
+                 hint="hashcat/john авто-детект хэшей").pack(fill="x", pady=3)
         self.v_cve = tk.BooleanVar(value=True)
-        pan.add(ttk.Checkbutton(pan.inner,
-                                text="CVE-матчинг по версии БД",
-                                variable=self.v_cve))
+        CheckRow(c2.body, "CVE-матчинг", self.v_cve,
+                 hint="по версии БД из публичных фидов").pack(fill="x", pady=3)
 
     # ------------------------------------------------------------ attack --
-    def _build_attack(self, parent):
-        pan = ScrolledPanel(parent, "ATTACK", height=0)
-        pan.pack(fill="both", expand=True)
+    def _build_attack(self, pan: ScrollPanel):
+        p = pan.inner
+        c1 = Card(p, "векторы", icon="⚔")
+        c1.pack(fill="x", padx=10, pady=(10, 4))
         self.v_tamper = tk.BooleanVar(value=True)
-        pan.add(ttk.Checkbutton(pan.inner,
-                                text="Tamper-цепочки (WAF bypass)",
-                                variable=self.v_tamper))
+        CheckRow(c1.body, "Tamper-цепочки", self.v_tamper,
+                 hint="WAF bypass, локальные + GitHub").pack(fill="x", pady=3)
         self.v_payloads = tk.BooleanVar(value=True)
-        pan.add(ttk.Checkbutton(pan.inner,
-                                text="Payload-фиды (local + GitHub)",
-                                variable=self.v_payloads))
+        CheckRow(c1.body, "Payload-фиды", self.v_payloads,
+                 hint="local + открытые репозитории").pack(fill="x", pady=3)
         self.v_blind = tk.BooleanVar(value=True)
-        pan.add(ttk.Checkbutton(pan.inner,
-                                text="Blind (bool/time) без вывода ошибок",
-                                variable=self.v_blind))
+        CheckRow(c1.body, "Blind (bool/time)", self.v_blind,
+                 hint="когда ошибки не выводятся").pack(fill="x", pady=3)
         self.v_oob = tk.BooleanVar(value=False)
-        pan.add(ttk.Checkbutton(pan.inner, text="OOB (DNS-канал)",
-                                variable=self.v_oob))
-        ttk.Label(pan.inner, text="Level (1-5):",
-                  style="Dim.TLabel").pack(anchor="w", padx=8, pady=(8, 0))
+        CheckRow(c1.body, "OOB DNS-канал", self.v_oob,
+                 hint="слепые дампы через внешние DNS").pack(fill="x", pady=3)
+
+        c2 = Card(p, "настройки", icon="≡")
+        c2.pack(fill="x", padx=10, pady=4)
+        tk.Label(c2.body, text="LEVEL (1-5)", bg=BG2, fg=FG_DIM,
+                 font=mono_font(8)).pack(anchor="w")
         self.var_level = tk.IntVar(value=3)
-        ttk.Spinbox(pan.inner, from_=1, to=5, width=6,
-                    textvariable=self.var_level).pack(anchor="w", padx=8)
-        ttk.Label(pan.inner, text="Ручные tamper (через запятую):",
-                  style="Dim.TLabel").pack(anchor="w", padx=8, pady=(8, 0))
+        ttk.Spinbox(c2.body, from_=1, to=5, width=8,
+                    textvariable=self.var_level).pack(anchor="w", pady=(2, 6))
         self.var_tampers = tk.StringVar()
-        ttk.Entry(pan.inner, textvariable=self.var_tampers,
-                  font=FONT).pack(fill="x", padx=8, pady=2)
-        ttk.Label(pan.inner, text="Прокси (http://…):",
-                  style="Dim.TLabel").pack(anchor="w", padx=8, pady=(8, 0))
+        self._field(c2.body, "ручные tamper (через запятую)",
+                    self.var_tampers)
         self.var_proxy = tk.StringVar()
-        ttk.Entry(pan.inner, textvariable=self.var_proxy,
-                  font=FONT).pack(fill="x", padx=8, pady=2)
+        self._field(c2.body, "прокси (http://…)", self.var_proxy)
 
     # ------------------------------------------------------------- output --
-    def _build_output(self, parent):
-        pan = ScrolledPanel(parent, "OUTPUT", height=0)
-        pan.pack(fill="both", expand=True)
+    def _build_output(self, pan: ScrollPanel):
+        p = pan.inner
+        c1 = Card(p, "отчётность", icon="▤")
+        c1.pack(fill="x", padx=10, pady=(10, 4))
         self.v_html = tk.BooleanVar(value=True)
-        pan.add(ttk.Checkbutton(pan.inner, text="HTML-отчёт",
-                                variable=self.v_html))
+        CheckRow(c1.body, "HTML-отчёт", self.v_html).pack(fill="x", pady=3)
         self.v_json = tk.BooleanVar(value=False)
-        pan.add(ttk.Checkbutton(pan.inner, text="JSON-отчёт",
-                                variable=self.v_json))
+        CheckRow(c1.body, "JSON-отчёт", self.v_json).pack(fill="x", pady=3)
         self.var_outdir = tk.StringVar(value=os.path.join(_ROOT, "reports"))
-        ttk.Label(pan.inner, text="Каталог отчётов:",
-                  style="Dim.TLabel").pack(anchor="w", padx=8, pady=(8, 0))
-        row = ttk.Frame(pan.inner, style="Card.TFrame")
-        row.pack(fill="x", padx=8, pady=2)
-        ttk.Entry(row, textvariable=self.var_outdir,
-                  font=FONT).pack(side="left", fill="x", expand=True)
-        ttk.Button(row, text="…", width=3,
-                   command=self.pick_outdir).pack(side="right", padx=(4, 0))
+        self._field(c1.body, "каталог отчётов", self.var_outdir,
+                    browse=self.pick_outdir)
+        c2 = Card(p, "запуск", icon="▶")
+        c2.pack(fill="x", padx=10, pady=4)
         self.v_newterm = tk.BooleanVar(value=False)
-        pan.add(ttk.Checkbutton(pan.inner,
-                                text="Ядро в новом окне терминала",
-                                variable=self.v_newterm))
+        CheckRow(c2.body, "Ядро в новом окне терминала", self.v_newterm,
+                 hint="отдельная консоль (WSL-aware)").pack(fill="x", pady=3)
 
     # ---------------------------------------------------------- helpers --
     def pick_wordlist(self):
@@ -365,25 +264,16 @@ class SqloApp(tk.Tk):
         if p:
             self.var_outdir.set(p)
 
-    def clear_log(self):
-        self.txt.configure(state="normal")
-        self.txt.delete("1.0", "end")
-        self.txt.configure(state="disabled")
-
     def open_report(self):
         d = self.var_outdir.get() or os.path.join(_ROOT, "reports")
+        if self._last_report and os.path.exists(self._last_report):
+            d = os.path.dirname(self._last_report)
         if not os.path.isdir(d):
             return
         if sys.platform == "win32":
             os.startfile(d)  # type: ignore[attr-defined]
         else:
             os.system(f'xdg-open "{d}" >/dev/null 2>&1 &')
-
-    def _log(self, line: str, tag: str = ""):
-        self.txt.configure(state="normal")
-        self.txt.insert("end", line + "\n", tag)
-        self.txt.see("end")
-        self.txt.configure(state="disabled")
 
     # ----------------------------------------------------------- control --
     def build_args(self) -> list[str]:
@@ -429,6 +319,8 @@ class SqloApp(tk.Tk):
         if self.v_json.get():
             a.append("--json")
         a += ["--outdir", self.var_outdir.get()]
+        if self.v_newterm.get():
+            a.append("--new-term")
         return a
 
     def start(self):
@@ -436,16 +328,21 @@ class SqloApp(tk.Tk):
             messagebox.showwarning("SQLO", "Уже выполняется.")
             return
         args = self.build_args()
-        self._log("$ " + " ".join(args[2:]), "info")
+        preview = " ".join(os.path.basename(a) if a.endswith(".py") else a
+                           for a in args[1:])
+        self.cmd_preview.config(text=preview[:120])
+        self.txt.write("$ " + " ".join(args[1:]), "cmd")
         self.status_var.set("running…")
+        self.dot.set_state("run")
         try:
             self._proc = subprocess.Popen(args, cwd=_ROOT,
                                           stdout=subprocess.PIPE,
                                           stderr=subprocess.STDOUT,
                                           text=True, bufsize=1)
         except OSError as e:
-            self._log(f"[!] запуск не удался: {e}", "err")
+            self.txt.write(f"[!] запуск не удался: {e}", "err")
             self.status_var.set("error")
+            self.dot.set_state("err")
             return
         threading.Thread(target=self._reader, daemon=True).start()
 
@@ -469,9 +366,13 @@ class SqloApp(tk.Tk):
                     tag = "warn"
                 else:
                     tag = ""
-                self._log(line, tag)
+                self.txt.write(line, tag)
+                if "report" in low and ".html" in low:
+                    self._last_report = line.split()[-1]
                 if line.startswith("[exit"):
-                    self.status_var.set("idle")
+                    ok = line == "[exit 0]"
+                    self.status_var.set("done" if ok else "stopped")
+                    self.dot.set_state("ok" if ok else "err")
         except queue.Empty:
             pass
         self.after(100, self._drain_queue)
@@ -479,16 +380,21 @@ class SqloApp(tk.Tk):
     def stop(self):
         if self._proc and self._proc.poll() is None:
             self._proc.terminate()
-            self._log("[!] остановлено оператором", "warn")
+            self.txt.write("[!] остановлено оператором", "warn")
             self.status_var.set("stopped")
+            self.dot.set_state("err")
+
+    def _on_close(self):
+        if self._proc and self._proc.poll() is None:
+            self._proc.terminate()
+        self.destroy()
 
 
 def run_gui(argv=None):
     """Точка входа GUI.
 
     Принимает argv для совместимости с лаунчером (bin/sqlo_gui.py) и
-    оркестратором (--gui); аргументы пока не разбираются — окно стартует
-    в интерактивном режиме. Возвращает код выхода 0 после закрытия окна.
+    оркестратором (--gui); возвращает код выхода 0 после закрытия окна.
     """
     app = SqloApp()
     if argv:
