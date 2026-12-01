@@ -3520,6 +3520,8 @@ def main():
  help="Отключить подбор CVE по версии СУБД (п.13, вкл. по умолчанию)")
  ap.add_argument("--cve-net", action="store_true",
  help="Обновить CVE-кэш из публичных источников (NVD/OSV/GHSA)")
+ ap.add_argument("--crack", dest="crack", action="store_true",
+   help="Включить фазу взлома хэшей дампа (GUI)")
  ap.add_argument("--no-crack", dest="crack", action="store_false",
  help="Отключить рассоливание хэшей из дампа (п.15, вкл. с --exploit)")
  ap.add_argument("--crack-dir", default="crack_work",
@@ -3528,6 +3530,8 @@ def main():
  help="Таймаут hashcat/john на команду, сек (default 120)")
  ap.add_argument("--no-crack-run", action="store_true",
  help="Только построить команды hashcat/john, не запускать")
+ ap.add_argument("--crawl", action="store_true",
+   help="Паучинг/поиск параметров перед эксплуатацией (GUI)")
  ap.add_argument("--wordlist", default="",
  help="Словарь для crack-слоя (default: встроенный top-1k + rules)")
  ap.add_argument("--check-tools", action="store_true",
@@ -3545,9 +3549,39 @@ def main():
  help="Отключить GUI-режим полностью (alias --cli)")
  ap.add_argument("--new-window", action="store_true",
  help="Открыть выполнение в новом окне терминала (Linux/WSL/Windows, п.4)")
+ ap.add_argument("--engine", default="", choices=["", "auto", "sqlmap",
+   "ghauri", "own"], help="Ядро эксплуатации (GUI Engine tab)")
+ ap.add_argument("--dbms", default="", help="Целевая СУБД (mysql/postgresql/"
+   "mssql/oracle/sqlite); пусто = auto")
+ ap.add_argument("--level", type=int, default=0, help="Уровень sqlmap 1-5")
+ ap.add_argument("--tamper", default="", help="Ручной список tamper через ','")
+ ap.add_argument("--blind", action="store_true",
+   help="Разрешить blind(bool/time) в own_sql")
+ ap.add_argument("--oob", action="store_true",
+   help="Включить OOB DNS-канал (нужен --oob-domain)")
+ ap.add_argument("--cve", dest="cve_on", action="store_true",
+   help="Принудительно включить CVE-матчинг (по умолчанию включён)")
+ ap.add_argument("--no-tamper", dest="tamper_on", action="store_false",
+   help="Выключить tamper-цепочки")
+ ap.add_argument("--no-payloads", dest="payloads_on", action="store_false",
+   help="Выключить payload-фиды")
+ ap.add_argument("--json", dest="json_report", action="store_true",
+   help="Также сохранить JSON-отчёт")
+ ap.add_argument("--outdir", default="", help="Каталог отчётов")
+ ap.set_defaults(tamper_on=True, payloads_on=True)
  ap.add_argument("--version", action="version",
- version=f"%(prog)s {__version__}")
+   version=f"%(prog)s {__version__}")
  args = ap.parse_args()
+
+ # --- SQLO v5: алиасы GUI-флагов на существующие поля ---------------------
+ if getattr(args, "engine", "") == "ghauri":
+     args.ghauri = True
+ elif getattr(args, "engine", "") == "own":
+     args.own = True
+ if getattr(args, "dbms", ""):
+     args.db = args.dbms
+ if getattr(args, "cve_on", False):
+     args.cve = True
 
  # --- SQLO v4 (п.4): --new-window — перезапуск себя в новой консоли ------
  if getattr(args, "new_window", False):
