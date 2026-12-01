@@ -483,10 +483,24 @@ class SqloApp(tk.Tk):
             self.status_var.set("stopped")
 
 
-def main():
+def run_gui(argv=None):
+    """Точка входа GUI.
+
+    Принимает argv для совместимости с лаунчером (bin/sqlo_gui.py) и
+    оркестратором (--gui); аргументы пока не разбираются — окно стартует
+    в интерактивном режиме. Возвращает код выхода 0 после закрытия окна.
+    """
     app = SqloApp()
+    if argv:
+        # зарезервировано: пре-заполнение формы из CLI-аргументов
+        pass
     app.mainloop()
+    return 0
+
+
+def main():
+    return run_gui()
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
